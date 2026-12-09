@@ -1,5 +1,7 @@
 import autocannon from 'autocannon';
 
+const targetUrl = 'http://127.0.0.1:4000/api/products?category=Laptops';
+
 const formatNumber = (num) => {
     if (typeof num === 'number') {
         return num.toFixed(2);
@@ -46,8 +48,18 @@ const createPercentileTable = (data, title, unit = '') => {
 
 const run = async () => {
     try {
+        // Fail fast if the API is not running instead of sending requests for 60s.
+        try {
+            const response = await fetch(targetUrl, { signal: AbortSignal.timeout(3000) });
+            if (!response.ok) {
+                throw new Error(`API returned HTTP ${response.status}`);
+            }
+        } catch (error) {
+            throw new Error(`Cannot reach ${targetUrl}. Start the API with "node app.js" first. ${error.message}`);
+        }
+
         const result = await autocannon({
-            url: 'http://localhost:4000/api/products?category=Laptops',
+            url: targetUrl,
             connections: 100,
             duration: 60,
         }); 
@@ -102,6 +114,7 @@ const run = async () => {
         );
     } catch (error) {
         console.error('Benchmark failed:', error);
+        process.exitCode = 1;
     }
 };
 

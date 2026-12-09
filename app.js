@@ -31,7 +31,13 @@ try {
   console.error("Could not connect to Redis; continuing without cache:", error.message);
 }
 
-mongoose.connect(process.env.MONGO_URI);
+try {
+  await mongoose.connect(process.env.MONGO_URI);
+  console.log("Connected to MongoDB");
+} catch (error) {
+  console.error("Could not connect to MongoDB:", error.message);
+  process.exit(1);
+}
 
 const productSchema = new mongoose.Schema({
   name: String,
