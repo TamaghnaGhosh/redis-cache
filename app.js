@@ -10,9 +10,26 @@ const PORT = process.env.PORT || 4000;
 
 app.use(express.json());
 
-const client = await createClient()
-  .on("error", (err) => console.log("Redis Client Error", err))
-  .connect();
+const client = createClient({
+  url: process.env.REDIS_URL || "redis://127.0.0.1:6379",
+  socket: {
+    reconnectStrategy: false,
+  },
+});
+
+let redisReady = false;
+client.on("error", (err) => {
+  redisReady = false;
+  console.error("Redis unavailable; continuing without cache:", err.message);
+});
+
+try {
+  await client.connect();
+  redisReady = true;
+  console.log("Connected to Redis");
+} catch (error) {
+  console.error("Could not connect to Redis; continuing without cache:", error.message);
+}
 
 mongoose.connect(process.env.MONGO_URI);
 
@@ -30,7 +47,7 @@ app.get("/api/products", async (req, res) => {
   try {
     const key = generateCacheKey(req);
 
-    const cachedProducts = await client.get(key);
+    const cachedProducts = redisReady ? await client.get(key) : null;
     if (cachedProducts) {
       console.log("Cache hit");
       res.json(JSON.parse(cachedProducts));
@@ -44,7 +61,7 @@ app.get("/api/products", async (req, res) => {
     }
     const products = await Product.find(query).lean();
 
-    if (products.length) {
+    if (redisReady && products.length) {
         await client.set(key, JSON.stringify(products));
     }
 
@@ -83,9 +100,11 @@ app.put('/api/products/:id', async (req, res) => {
     }
 
     const listCacheKey = 'api:products*';
-    const keys = await client.keys(listCacheKey);
-    if (keys.length > 0) {
-        await client.del(keys);
+    if (redisReady) {
+        const keys = await client.keys(listCacheKey);
+        if (keys.length > 0) {
+            await client.del(keys);
+        }
     }
 
     res.json({
